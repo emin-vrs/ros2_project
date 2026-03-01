@@ -1,0 +1,178 @@
+
+NOT number_counter.py  ve number_publsiher ek bir çalışmadır publish edilen veri subcribe edilip counter ile veri arttırılmalı ve her veri arttırıldığında başka bir topicte
+bu veri publishlenmelidir.Counter kullandığımız için sayaçla eklenen veriyi publishlerken ekstra bir timer kullanmayıp sayacın içine publish fonksiyonu kullanılmış ve eşzamanlı aktarım yapılmıştır 
+topic echo ile yeni topice publishlenen veri izlenebilir. Ek olarak bir servic yapısı ile bu verinin resetlenmesi yapılmıştır SetBool kütüphanesi ve değişkenleri incelenip
+o na uygun bir call_back fonksiyonu yazılmıştır
+
+
+
+
+WORKSPACE Oluşturma
+
+terminalden öncelikle masa üstüne workspace oluşturuyoruz ve içinede src adlı bir klasör oluşturup build ediyoruz daha sonra 3 dosya daha oluşuyor src nin yanına build install log
+
+~/Desktop$    mkdir new_ws
+~/Desktop$    cd new_ws/
+~/Desktop/new_ws$   mkdir src
+~/Desktop/new_ws$   colcon build
+~/Desktop/new_ws$   ls
+build  install  log  src
+
+-- src  yazdığımız python dosyaları, paketlerin, .py veya .cpp kodların, package.xml ve setup.py dosyaların burada durur. bizim değiştirdiğimiz kısımdır 
+--build  colcon build ile oluşturulan paketleri buraya getirir her yeni paket oluşturduktan sonra terminal build edilmeli
+
+--install terminalin çalıştığı yerdir. source install/setup.bash dediğinde, bu klasördeki yollar (path) işletim sistemine tanıtılır. bashrc ye bu komut eklenerek çalışma ortamına girmedende source ~/.bashrc ile sourcelama işlemi yapılabilir birden fazla terminalde çalışıyorsanız buil işlemi yaptıktan sonra çalışıcağınız başka terminali sourcelamak terminali günceller "command not found" hatası almanızı engeller
+
+daha sonra 
+src nin içinde ros2 i paketi oluşturucaz
+ros2 pkg create <paket_adi> --build-type <derleme_tipi> --dependencies rclpy
+derleme tipi biz python kullanıyoruz
+rclpy ros2 için bir python kütüphanesi ve ros2 nin ana fonksiyonlarını içeriyor 
+
+paketi oluşturalım 
+ cd /Desktop/ros2_ws/src 
+ ros2 pkg create my_py_pkg --build-type ament_python --dependencies rclpy
+ 
+ paketimizi oluşturduk 
+ src nin içinde my_py_pkg içinde bir my_py_pkg dosyası olucak biz kodlarımızı buraya yazıcaz
+ 
+ 
+ 
+ yeni bir node oluşturuken 
+ cd /Desktop/ros2_ws/src/my_py_pkg/my_py_pkg touch new_publisher.py diyerek python dosyamızı oluşturucaz 
+ daha sonra bunu my_py_pkg içindeki setup.py nin consol scripts kısmına eklicez terminalden ros2 run olarak koşturuken buraya eklediğimiz isimle çağırıcaz 
+
+oluştuduğumuz python dosyasına rclpydan başka bir paket dahil edersek  packages.xml dosyasına
+<depend>  paket adı/<depend> olarak eklicezki terminal bunu tanısın 
+daha sonra istediğimiz publisher , subcriber ,client ,service yazabiliriz temel adımları tamamladıktan sonra 
+
+
+
+ -PUBLİSHER-
+ kütüphaneleri ekledik , kullanıcağımız mesaj tipini ve paketini belirledik ve import edip packages.xml e ekledik 
+ 
+ örneğin from example_interfaces.msg import String
+
+daha sonra 
+
+ self.publishers_ = self.create_publisher(String,"state_publisher",10)
+ ile bir publisher nesnesi tanımladık ilk parametre mesaj tipi ,daha sorna haberleşicekleri topic ismi , ve queue size min kaç mesajın bekletiliceğini belirler farklı projeler olmadıkça 10 ideal bir değerdir 
+ daha sonra
+ 
+ publishlenicek mesaj için bir timer nesnesi oluşturuyoruz 
+ 
+  self.timer_ = self.create_timer(0.5,self.publis_state)
+  parametreleri: 0.5 saniyede bir yolucak ve mesaj yolucak fonksiyonu giriyoruz 
+  
+  mesaj yollayan fonksiyon 
+  
+    def publis_state(self):
+        msg=String() 
+        msg.data="hello"
+        self.publishers_.publish(msg)
+        
+
+burdaki en önemli kısım msg tipimiz String olduğu için onu tanımladık daha sonrasında 
+msg.data olarak mesajımızı kaydetme sebebimiz 
+
+ros2 interface show example_interfaces/msg/String   terminalde bunu çalıştırsanız bu mesaj tipininin nasıl kullanıldığı çıkıcak ve  en sonunda String data demiş yani bizim değişken ismimiz data olmalı bu yüzden msg.data kullandık 
+en son olarakta .publish fonksiyonu ile mesajımızı yayınlıyoruz 
+
+def main(args=None):
+    rclpy.init(args=args) // ros2 yi başlatır 
+    node = RobotStatePublisherNode() class ın içinde tanımladığımız init fonksiyonunu çalıştırır
+    rclpy.spin(node) // sürekli beklemede kalmasını yani publish durumunun devam etmesini sağlar 
+    rclpy.shutdown() ros2 yi kapatır 
+    
+    
+    
+    
+SUBSCRİBER
+temelde herşey aynı farklı olan kısımlara değinicem 
+
+öncelikle bir subscriber nesnesi oluşturuyoruz
+
+self.subscriber_=self.create_subscription(String,"state_publisher",self.callback_satellite,10)
+parametreler: mesaj tipi , haberleşilen topic ismi publishle aynı olmalı (haberleşebilmeleri için ) , gelen veriyi çağıran fonksiyon 
+
+gelen verimiz msg.data dır 
+
+
+
+
+SERVİCE
+öncelikle kullanıcağım servis paketini tanımam gerekiyor example_interfaces paketinde srv dosya uzantısını incelicez 
+terminale  ros2 interface show example_interfaces/srv/  yazıp çift tab basarak  kullanabiliceğimiz servis tiplerini inceliyoruz 
+AddTwoInts seçtik daha sonra
+ros2 interface show example_interfaces/srv/AddTwoInts yazıp çalıştırıyoruz ve nasıl kullanıcağımız çıktısını veriyor 
+
+int64 a
+int64 b
+---
+int64 sum
+
+int64 mesaj tipini kullanıcaz ve değişkenlerimiz , a , b ve sum bunlar önemli 
+mesela bir önceki çalışmada mesaj tipimiz String di ve değişken data idi 
+
+--- üstündekiler istekler,girdiler  
+---altındaki ise sonuçlar , çıktılar 
+
+bu bilgilere ulaştıktan sonra service yazmaya başlayabiliriz 
+ 
+
+ self.server_= self.create_service(AddTwoInts,"add_two_ints",self.callback_add_two_ints)
+ server nesnesi oluşturdum 
+ parametreler: service type ,topic ismi , ve yanıtı döndericek fonksiyon 
+ 
+ 
+ daha sonra yanıtı döndericek fonksiyonumuzu oluşturuyoruz 
+ burda değişkenleri a,b ,sum kullanıcaz isimleri doğru olmalı istekler a ve be request ile ,response ise sum la kullanılıcak , en son yanıtı return etmeyi unutmuyoruz 
+ def callback_add_two_ints(self,request,response):
+        response.sum=request.a + request.b
+        self.get_logger().info(f"{request.a} + {request.b} = {response.sum}")
+        return response
+ 
+ service oluşturduktan sonra  terminale ros2 run my_py_pkg <executable olarak kaydettiğin node ismi>  ile service başlatıyoruz 
+ başka bir terminaldende ros2 service call <servis_adi> <servis_tipi> "<argumanlar>" ile service tetikleyebiliriz 
+ 
+ örneğin:  ros2 service call /add_two_ints example_interfaces/srv/AddTwoInts "{a: 5, b: 10}"
+ 
+ 
+ 
+ CLİENT
+ aynı şekilde kullanıcağımız servis paketleri tanımlanır ve işlevleri öğrenilir daha sonra 
+ 
+opp şeklinde yazılmamış versiyonunu açıklıcam 
+
+ client oluşturulur, haberleşiceği servisle aynı topici kullanmak zorunda 
+ client = node.create_client(AddTwoInts,"add_two_ints") 
+ daha sonra 
+  
+ while not client.wait_for_service(1.0):
+        node.get_logger().warn("waiting for service")
+        
+client service prompt ilettiği için servicein aktif olup olmadığını kontrol ediyoruz 
+
+daha sonra 
+service gönderilicek veri hazırlanır
+
+ request = AddTwoInts.Request()
+    request.a = 5
+    request.b = 14
+    
+sonra 
+
+       future = client.call_async(request) İsteği servise gönderir. "Async" olduğu için cevabı hemen beklemez, arka planda takip eder.
+
+service tamamlandığında gelen veriti future.result() ile çekiyoruz ama uyarı veya hata alma sebebi ile try except bloğunda yazıyoruz başarılı olmazsa excepte düşüyor 
+
+    try:
+        response = future.result()
+        node.get_logger().info(f"{request.a} + {request.b} = {response.sum}")
+    except Exception as e: 
+        node.get_logger().error("service call failed %r" % (e,))
+        
+        
+        
+NOT = servicede promptu biz verirsek service çalışıcak , ama client te şart sağlandığında kendi promt vererek service çalıştırıcak aralarındaki fark budur 
+
